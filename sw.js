@@ -1,6 +1,6 @@
 // Guarda o app no aparelho para funcionar sem internet.
-const CACHE = 'minha-rotina-v3';
-const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
+const CACHE = 'minha-rotina-v5';
+const FILES = ['./', './index.html', './foods.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)));
@@ -17,7 +17,8 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   if (e.request.mode === 'navigate') {
-    e.respondWith(fetch(e.request).then(r => {
+    e.respondWith(fetch(e.request).then(async r => {
+      if (!r.ok) return (await caches.match('./index.html')) || r; // site fora do ar: usa a cópia guardada
       const copy = r.clone(); caches.open(CACHE).then(c => c.put('./index.html', copy)); return r;
     }).catch(() => caches.match('./index.html')));
     return;
