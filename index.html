@@ -230,6 +230,7 @@ function normalize(){
   S.focus=Object.assign({cfg:{focus:25,brk:5,long:15,every:4},state:null,log:[],label:'Concurso'},S.focus||{});
   S.channel=Object.assign({insta:{weekGoal:3,snaps:[]},dark:{weekGoal:2,snaps:[]}},S.channel||{});
   S.reviews=S.reviews||{};S.cleanLog=S.cleanLog||[];S.xpBank=S.xpBank||0;
+  S.fin=Object.assign({bills:[],subs:[],snacks:[],snackLimit:0,carManual:{},income:{}},S.fin||{});
   S.car=S.car||{fuel:[],maint:[]};S.start=S.start||T();
   S.habits.list.forEach(h=>{if(!h.kind)h.kind=(['corrida','forca'].includes(h.id)||/corrida|fortalec|treino|academia|muscula|caminhada|bike|nata/i.test((h.group||'')+' '+h.name))?'treino':'habito'})}
 let S=defaults();
@@ -315,6 +316,7 @@ function xpCalc(){let x=S.xpBank||0;
   x+=S.notes.length*3+S.cleanLog.length*5+S.trips.filter(t=>t.status==='feito').length*40;
   x+=S.health.sleep.filter(s=>sleepH(s)>=7).length*5+Object.values(S.health.meals).filter(a=>a.length).length*5+S.health.workouts.length*15;
   x+=S.study.concurso.sims.length*20+S.learn.mats.filter(m=>m.done).length*50+Object.keys(S.reviews).length*25;
+  x+=S.fin.bills.filter(b=>b.paid&&b.paid<=b.due).length*5;
   return x}
 const xpFor=n=>50*(n-1)*n;
 const lvlOf=x=>{let n=1;while(x>=xpFor(n+1))n++;return n};
@@ -346,6 +348,7 @@ const BADGES=[
   ['🌳','Família em primeiro','3 passeios feitos',()=>S.trips.filter(t=>t.status==='feito').length>=3],
   ['💡','Ideias a mil','20 insights anotados',()=>S.notes.length>=20],
   ['🗓','Reflexivo','Faça 4 revisões semanais',()=>Object.keys(S.reviews).length>=4],
+  ['💰','Contas em dia','Pague 10 contas até o vencimento',()=>S.fin.bills.filter(b=>b.paid&&b.paid<=b.due).length>=10],
   ['⭐','Nível 10','Chegue ao nível 10',()=>lvlOf(xpCalc())>=10]];
 
 // ---------- pendências de hoje ----------
@@ -358,6 +361,7 @@ function todayList(){const t=T(),L=[];
   for(const[k,n]of[['insta','Instagram'],['dark','canal dark']]){const c=S.posts[k].filter(p=>p.date&&p.date<=t&&p.status!=='postado').length;if(c)L.push([k==='insta'?'📸':'🎬',`${c} post${c>1?'s':''} do ${n}`,k])}
   const c=S.clean.filter(x=>nextClean(x)<=t).length;if(c)L.push(['🧹',`${c} tarefa${c>1?'s':''} de limpeza`,'clean']);
   const m=maintDue();if(m.length)L.push(['🚗',`Carro: ${m.map(x=>x.item).join(', ')}`,'car']);
+  ensureRecurring();const bl=S.fin.bills.filter(b=>!b.paid&&b.due<=addD(t,3));if(bl.length){const lt=bl.filter(b=>b.due<t).length;L.push(['💰',`${bl.length} conta${bl.length>1?'s':''} ${lt?`(${lt} atrasada${lt>1?'s':''}) `:''}— ${money(sum(bl,'amount'))}`,'fin'])}
   const rv=reviewDue();if(rv&&!S.reviews[rv])L.push(['🗓','Faça sua revisão semanal','rel']);
   return L}
 
@@ -375,6 +379,7 @@ const SECS=[
   {k:'notes',ic:'💡',name:'Insights'},
   {k:'clean',ic:'🧹',name:'Limpeza'},
   {k:'trips',ic:'🌳',name:'Passeios'},
+  {k:'fin',ic:'💰',name:'Contas e despesas'},
   {k:'car',ic:'🚗',name:'Carro'},
   {k:'rel',ic:'🗓',name:'Revisão e relatórios',wide:1},
   {k:'conq',ic:'🏆',name:'Conquistas e XP',hidden:1}];
@@ -395,6 +400,8 @@ const SUM={
   clean:()=>{const t=T(),d=S.clean.filter(c=>nextClean(c)<=t),l=d.filter(c=>nextClean(c)<t).length;return[d.length?`${d.length} para hoje${l?` · ${l} atrasada${l>1?'s':''}`:''}`:'Casa em dia ✨',l>0]},
   trips:()=>{const a=S.trips.filter(x=>x.status==='agendado'&&x.date).sort((a,b)=>a.date.localeCompare(b.date))[0],q=S.trips.filter(x=>x.status==='quero').length;return[a?`Próximo: ${fmt(a.date)} ${a.place}`:`${q} lugar${q==1?'':'es'} na lista`,false]},
   car:()=>{const{avg}=fuelStats(),m=maintDue();return[m.length?`⚠️ ${m[0].item}`:`${avg?num1(avg)+' km/l · ':''}${money(carMonth(T().slice(0,7)))} no mês`,m.length>0]},
+  fin:()=>{ensureRecurring();const t=T(),U=S.fin.bills.filter(b=>!b.paid),late=U.filter(b=>b.due<t).length,soon=U.filter(b=>b.due>=t&&b.due<=addD(t,3)).length,mo=sum(U.filter(b=>b.due.startsWith(t.slice(0,7))),'amount');
+    return[`${late?`${late} atrasada${late>1?'s':''} · `:''}${soon?`${soon} vence${soon>1?'m':''} em 3 dias · `:''}${money(mo)} a pagar no mês`,late>0||soon>0]},
   rel:()=>{const rv=reviewDue();return rv&&!S.reviews[rv]?['Hora da revisão semanal ✍ — toque para fazer',true]:['Revisão da semana e relatório do mês',false]}};
 function postSum(k){const L=S.posts[k],t=T(),h=L.filter(p=>p.date===t&&p.status!=='postado').length,l=postsLate(L).length,g=S.channel[k].weekGoal,w=weekPosted(k,wkStart(t));
   return[`${h?`${h} post${h>1?'s':''} hoje · `:''}${g?`${w}/${g} na semana`:`${w} na semana`}${l?` · ${l} atrasado${l>1?'s':''}`:''}`,h>0||l>0]}
@@ -411,7 +418,7 @@ V.home=()=>`${xpCard()}<div class="grid">${SECS.filter(s=>!s.hidden).map(s=>{con
 
 V.conq=()=>{const x=xpCalc(),B=BADGES.map(b=>[...b,b[3]()]);
   return`${xpCard()}<h4>Conquistas (${B.filter(b=>b[4]).length}/${B.length})</h4><ul>${[...B.filter(b=>b[4]),...B.filter(b=>!b[4])].map(([ic,n,d,,ok])=>`<li class="${ok?'':'locked'}"><span class="bigic">${ic}</span><span class="t"><b>${n}</b><br><small>${d}</small></span>${ok?'<b class="ok">✓</b>':''}</li>`).join('')}</ul>
-<h4>Como ganhar XP</h4><div class="card stat">Tarefa concluída +10 · etapa de meta +15 · meta completa +50 · hábito/treino cumprido +5 · treino registrado +15 · cada 5 min de estudo +1 · pomodoro +10 · post publicado +30 · simulado +20 · material concluído +50 · noite com 7h+ +5 · dia de dieta registrado +5 · limpeza +5 · passeio +40 · insight +3 · revisão semanal +25</div>`};
+<h4>Como ganhar XP</h4><div class="card stat">Tarefa concluída +10 · etapa de meta +15 · meta completa +50 · hábito/treino cumprido +5 · treino registrado +15 · cada 5 min de estudo +1 · pomodoro +10 · post publicado +30 · simulado +20 · material concluído +50 · noite com 7h+ +5 · dia de dieta registrado +5 · limpeza +5 · passeio +40 · insight +3 · revisão semanal +25 · conta paga em dia +5</div>`};
 
 // painel geral
 V.dash=()=>{const t=T(),L=todayList(),m=t.slice(0,7),last14=[...Array(14)].map((_,i)=>addD(t,i-13)),st=S.study.concurso;
@@ -428,6 +435,7 @@ V.dash=()=>{const t=T(),L=todayList(),m=t.slice(0,7),last14=[...Array(14)].map((
     ['📋 Edital do concurso estudado',tps.length?tps.filter(x=>x.done).length/tps.length:null,'concurso'],
     ['📖 Materiais de estudo (média)',on.length?on.reduce((a,x)=>a+matPct(x),0)/on.length:null,'ia'],
     ...[['insta','📸 Instagram'],['dark','🎬 Canal dark']].map(([k,n])=>{const g=S.channel[k].weekGoal,w=weekPosted(k,wkStart(t));return[`${n} — meta da semana (${w}/${g})`,g?w/g:null,k]}),
+    (()=>{const B=S.fin.bills.filter(b=>b.due.startsWith(m)&&b.due<=t);return['💰 Contas do mês pagas em dia',B.length?B.filter(b=>b.paid&&b.paid<=b.due).length/B.length:null,'fin']})(),
     ['🧹 Casa em dia',S.clean.length?S.clean.filter(c=>nextClean(c)>t).length/S.clean.length:null,'clean']].filter(r=>r[1]!=null);
   const avg=rows.length?rows.reduce((a,r)=>a+Math.min(1,r[1]),0)/rows.length:0,sm=studyMinByDay();
   const slv=last14.map(d=>{const s=S.health.sleep.find(x=>x.date===d);return s?sleepH(s):0});
@@ -678,6 +686,79 @@ ${F.length>1?`<h4>Preço do litro</h4>${lineChart(F.slice(-10).map(f=>f.price),v
 <h4>Manutenções e peças</h4><ul>${[...M].sort((a,b)=>b.date.localeCompare(a.date)).map(x=>`<li data-a="maintEdit" data-id="${x.id}" style="cursor:pointer"><span class="d">${fmt(x.date)}</span><span class="t">${esc(x.item)} <small>· ${esc(x.type)}${x.odo?` · ${num(x.odo)} km`:''}${x.notes?' 📝':''}</small></span><b>${money(x.cost)}</b></li>`).join('')||empty('Nenhuma manutenção registrada.')}</ul>
 <p class="hint">O consumo (km/l) é calculado entre dois tanques cheios, então marque "completei" quando encher. Em manutenções como troca de óleo, informe o km da próxima troca para receber o aviso.</p>`};
 
+// ---------- CONTAS E DESPESAS ----------
+const CATS=['Moradia','Casa (luz, água, internet)','Cartão de crédito','Empréstimo / financiamento','Educação','Saúde','Assinaturas','Alimentação','Transporte','Lazer','Outros'];
+const SNK=['🍔 Lanche','☕ Café','🍽️ Almoço fora','🛒 Mercado','🚕 Transporte','🎉 Lazer','📦 Outro'];
+const mAdd=(m,n)=>{const[y,mo]=m.split('-').map(Number),d=new Date(y,mo-1+n,1);return`${d.getFullYear()}-${pad(d.getMonth()+1)}`};
+const mName=m=>`${MESES[+m.slice(5)-1]} ${m.slice(0,4)}`;
+const dueIn=(m,day)=>{const[y,mo]=m.split('-').map(Number);return`${m}-${pad(Math.min(day,new Date(y,mo,0).getDate()))}`};
+function ensureRecurring(){const F=S.fin,lim=mAdd(T().slice(0,7),1);
+  for(const s of F.subs){if(!s.active)continue;let m=s.start.slice(0,7)>s.from?s.start.slice(0,7):s.from;
+    while(m<=lim){if((s.cycle!=='anual'||m.slice(5)===s.start.slice(5,7))&&!(s.skip||[]).includes(m)&&!F.bills.some(b=>b.subId===s.id&&b.due.startsWith(m)))
+      F.bills.push({id:uid(),desc:s.name,cat:s.cat,amount:s.amount,due:dueIn(m,+s.start.slice(8)),paid:'',paidAmount:0,subId:s.id,group:'',n:0,N:0,notes:''});m=mAdd(m,1)}}}
+function billSt(b){const t=T();if(b.paid)return[`✓ pago ${fmt(b.paid)}`,'good'];if(b.due<t)return[`atrasada ${diff(t,b.due)}d`,'bad'];const d=diff(b.due,t);return d<=3?[d?`vence em ${d}d`:'vence hoje','mid']:['a vencer','']}
+const billPaidVal=b=>b.paid?(b.paidAmount||b.amount):0;
+const snackDay=d=>sum(S.fin.snacks.filter(x=>x.date===d),'amount');
+const carFin=m=>S.fin.carManual[m]!=null?S.fin.carManual[m]:carMonth(m);
+const FTABS=[['contas','📅 Contas'],['subs','🔁 Assinaturas'],['dia','🍔 Gastos do dia'],['resumo','📊 Resumo do mês']];
+let FTAB='contas',FMON='';
+V.fin=()=>{ensureRecurring();const m=FMON||T().slice(0,7);
+  return subtabs(FTABS,FTAB,'ftab')+(FTAB==='contas'||FTAB==='resumo'?`<div class="calhead"><button data-a="fNav" data-n="-1">‹</button><b>${mName(m)}</b><button data-a="fNav" data-n="1">›</button></div>`:'')+FV[FTAB](m)};
+const FV={};
+const billLi=b=>{const[s,c]=billSt(b);return`<li><span class="t" data-a="billEdit" data-id="${b.id}"><b>${esc(b.desc)}</b>${b.N?` <small>· parcela ${b.n}/${b.N}</small>`:''}${b.subId?' <small>· 🔁</small>':''}<br><small>vence ${fmt(b.due)} · ${esc(b.cat)} · <span class="${c}">${s}</span></small></span><b>${money(b.paid?billPaidVal(b):b.amount)}</b>${b.paid?'':`<button class="btn sm" data-a="billPay" data-id="${b.id}">Pagar</button>`}</li>`};
+FV.contas=m=>{const t=T(),B=S.fin.bills.filter(b=>b.due.startsWith(m)).sort((a,b)=>(!!a.paid-!!b.paid)||a.due.localeCompare(b.due)),tot=sum(B,'amount'),paid=sum(B,billPaidVal),open=B.filter(b=>!b.paid);
+  const old=m===t.slice(0,7)?S.fin.bills.filter(b=>!b.paid&&b.due<m+'-01').sort((a,b)=>a.due.localeCompare(b.due)):[];
+  const groups=[...new Set(S.fin.bills.filter(b=>b.group).map(b=>b.group))].map(g=>{const P=S.fin.bills.filter(b=>b.group===g).sort((a,b)=>a.n-b.n);return{g,P,paid:P.filter(b=>b.paid).length}}).filter(x=>x.paid<x.P.length);
+  return`<div class="kpis">${kpi(money(tot),'total do mês')}${kpi(`<span class="good">${money(paid)}</span>`,'pago')}${kpi(`<span class="${open.some(b=>b.due<t)?'bad':open.length?'mid':'good'}">${money(sum(open,'amount'))}</span>`,`falta pagar (${open.length})`)}</div>${tot?bar(paid/tot):''}
+<button class="btn wide" data-a="billNew">+ Nova conta</button>
+${old.length?`<h4 class="warn">Atrasadas de meses anteriores</h4><ul>${old.map(billLi).join('')}</ul>`:''}
+<h4>Contas de ${MESES[+m.slice(5)-1].toLowerCase()}</h4><ul>${B.map(billLi).join('')||empty('Nenhuma conta neste mês.')}</ul>
+${groups.length?`<h4>Parcelamentos em andamento</h4><ul>${groups.map(({P,paid})=>{const left=P.filter(b=>!b.paid);return`<li style="flex-direction:column;align-items:stretch"><div class="row"><span class="t" data-a="billEdit" data-id="${left[0].id}"><b>${esc(P[0].desc)}</b><br><small>${paid} de ${P.length} pagas · faltam ${left.length} (${money(sum(left,'amount'))}) · última em ${fmtY(P[P.length-1].due)}</small></span></div>${bar(paid/P.length)}</li>`}).join('')}</ul>`:''}
+<p class="hint">Toque na conta para mudar a data de pagamento, o valor pago ou excluir. Contas fixas e assinaturas (aba 🔁) aparecem aqui sozinhas todo mês.</p>`};
+FV.subs=()=>{const L=S.fin.subs,act=L.filter(s=>s.active),mo=sum(act,s=>s.cycle==='anual'?s.amount/12:s.amount);
+  return`<div class="kpis">${kpi(money(mo),'por mês')}${kpi(money(mo*12),'por ano')}${kpi(act.length,'ativas')}</div>
+<button class="btn wide" data-a="subNew">+ Assinatura ou conta fixa</button>
+<ul>${[...L].sort((a,b)=>(b.active-a.active)||(+a.start.slice(8))-(+b.start.slice(8))).map(s=>`<li data-a="subEdit" data-id="${s.id}" style="cursor:pointer" class="${s.active?'':'locked'}"><span class="t"><b>${esc(s.name)}</b><br><small>${s.cycle==='anual'?`todo ano em ${fmt(s.start)}`:`todo dia ${+s.start.slice(8)}`} · ${esc(s.cat)}${s.active?'':' · pausada'}</small></span><b>${money(s.amount)}${s.cycle==='anual'?'<small>/ano</small>':''}</b></li>`).join('')||empty('Cadastre Netflix, Spotify, internet, academia, aluguel... Elas viram contas automáticas todo mês.')}</ul>
+<p class="hint">Pausar ou excluir uma assinatura remove as cobranças futuras que ainda não foram pagas.</p>`};
+FV.dia=()=>{const t=T(),ws=wkStart(t),m=t.slice(0,7),L=S.fin.snacks,lim=S.fin.snackLimit,today=snackDay(t),last14=[...Array(14)].map((_,i)=>addD(t,i-13)),vals=last14.map(snackDay);
+  const byC={};L.filter(x=>x.date.startsWith(m)).forEach(x=>byC[x.cat]=(byC[x.cat]||0)+x.amount);const mt=sum(L.filter(x=>x.date.startsWith(m)),'amount')||1;
+  const recent=sortD(L).reverse().slice(0,40),days=[...new Set(recent.map(x=>x.date))];
+  const lc=v=>!lim||!v?'':v<=lim?'good':v<=lim*1.3?'mid':'bad';
+  return`<form data-f="snack" class="add"><select name="c">${SNK.map(c=>`<option>${c}</option>`).join('')}</select><input name="t" class="min" style="flex:1" inputmode="decimal" placeholder="R$ valor" required autocomplete="off"><button>+</button></form>
+<div class="kpis">${kpi(`<span class="${lc(today)}">${money(today)}</span>`,lim?`hoje (limite ${money(lim)})`:'hoje')}${kpi(money(sum(L.filter(x=>x.date>=ws),'amount')),'nesta semana')}${kpi(money(sum(L.filter(x=>x.date.startsWith(m)),'amount')),'neste mês')}</div>
+<h4>Últimos 14 dias</h4>${barChart(vals,last14.map(d=>DN[wd(d)]),v=>v?num(v):'',vals.map(v=>v?(lim?COL[lc(v)]:COL.good):'var(--line)'))}
+<button class="btn ghost wide" data-a="snackLim">⚙ ${lim?`Limite diário: ${money(lim)}`:'Definir limite diário (opcional)'}</button>
+${Object.keys(byC).length?`<h4>Por tipo no mês</h4><div class="card">${Object.entries(byC).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="gl"><span>${c}</span><b>${money(v)}</b></div>${bar(v/mt)}`).join('')}</div>`:''}
+<h4>Lançamentos</h4>${days.map(d=>{const D=recent.filter(x=>x.date===d);return`<div class="stat" style="margin:10px 0 6px">${fmtLong(d)} · <b class="${lc(sum(D,'amount'))}">${money(sum(D,'amount'))}</b></div><ul>${D.map(x=>`<li data-a="snackEdit" data-id="${x.id}" style="cursor:pointer"><span class="t">${x.cat}${x.desc?` <small>· ${esc(x.desc)}</small>`:''}</span><b>${money(x.amount)}</b></li>`).join('')}</ul>`}).join('')||empty('Lance cada lanche ou gasto pequeno: escolha o tipo, digite o valor e toque em +.')}`};
+FV.resumo=m=>{const B=S.fin.bills.filter(b=>b.due.startsWith(m)),cont=B.filter(b=>!b.subId),subs=B.filter(b=>b.subId),sn=sum(S.fin.snacks.filter(x=>x.date.startsWith(m)),'amount'),car=carFin(m);
+  const total=sum(B,'amount')+sn+car,inc=S.fin.income[m]||0,months=[...Array(6)].map((_,i)=>mAdd(m,i-5));
+  const mTot=mm=>sum(S.fin.bills.filter(b=>b.due.startsWith(mm)),'amount')+sum(S.fin.snacks.filter(x=>x.date.startsWith(mm)),'amount')+carFin(mm);
+  const byC={};B.forEach(b=>byC[b.cat]=(byC[b.cat]||0)+b.amount);if(sn)byC['Gastos do dia (lanches etc.)']=sn;if(car)byC['Carro']=car;
+  return`<div class="card" style="text-align:center;padding:16px"><small class="stat">Total de despesas do mês</small><div class="big" style="margin:6px 0">${money(total)}</div>
+${inc?`<div class="stat">Renda ${money(inc)} · saldo <b class="${inc-total>=0?'good':'bad'}">${money(inc-total)}</b></div>${bar(total/inc,total<=inc*.8?'':total<=inc?'mid':'bad')}`:''}<button class="btn ghost sm" style="margin-top:8px" data-a="incEdit" data-m="${m}">${inc?'✏ Renda do mês':'+ Informar renda do mês (opcional)'}</button></div>
+<div class="card">
+<div class="gl" data-a="ftab" data-t="contas" style="cursor:pointer"><span>📅 Contas e parcelas</span><b>${money(sum(cont,'amount'))} <small class="stat">(${money(sum(cont,billPaidVal))} pago)</small></b></div>
+<div class="gl" data-a="ftab" data-t="subs" style="cursor:pointer"><span>🔁 Assinaturas e fixas</span><b>${money(sum(subs,'amount'))} <small class="stat">(${money(sum(subs,billPaidVal))} pago)</small></b></div>
+<div class="gl" data-a="ftab" data-t="dia" style="cursor:pointer"><span>🍔 Gastos do dia</span><b>${money(sn)}</b></div>
+<div class="gl"><span>🚗 Carro ${S.fin.carManual[m]!=null?'(lançado à mão)':'(automático da aba Carro)'}</span><b>${money(car)}</b></div>
+<button class="btn ghost sm" style="margin-top:8px" data-a="carFin" data-m="${m}">✏ Lançar total do carro à mão</button></div>
+<h4>Despesas por mês</h4>${barChart(months.map(mTot),months.map(x=>MESES[+x.slice(5)-1].slice(0,3)),v=>v?num(v):'',months.map(x=>x===m?'var(--acc)':'#4fb38a'))}
+${Object.keys(byC).length?`<h4>Por categoria</h4><div class="card">${Object.entries(byC).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<div class="gl"><span>${esc(c)}</span><b>${money(v)} <small class="stat">${pct(v/(total||1))}</small></b></div>${bar(v/(total||1))}`).join('')}</div>`:''}`};
+function billModal(b){const novo=!b;b=b||{desc:'',cat:'Outros',amount:'',due:T(),paid:'',paidAmount:'',notes:''};
+  if(novo)return modal('Nova conta',[{k:'desc',label:'Descrição',req:1,ph:'Ex: Fatura cartão, Geladeira, Boleto escola'},{k:'cat',label:'Categoria',type:'select',opts:CATS.map(c=>[c,c]),v:'Outros'},{k:'amount',label:'Valor (de cada parcela)',type:'number',req:1,half:1},{k:'due',label:'Vencimento (1ª parcela)',type:'date',v:T(),req:1,half:1},{k:'N',label:'Nº de parcelas (1 = à vista)',type:'number',v:1,half:1},{k:'paid',label:'Já paguei em (opcional)',type:'date',half:1},{k:'notes',label:'Observações',type:'textarea',rows:2}],
+    o=>{if(!o.amount){alert('Informe o valor.');return false}const N=Math.max(1,Math.round(o.N)),g=N>1?uid():'';for(let i=0;i<N;i++){const d=new Date(o.due+'T12:00'),day=d.getDate();const m=mAdd(o.due.slice(0,7),i);
+      S.fin.bills.push({id:uid(),desc:o.desc,cat:o.cat,amount:o.amount,due:i?dueIn(m,day):o.due,paid:i===0?o.paid:'',paidAmount:0,group:g,n:N>1?i+1:0,N:N>1?N:0,subId:'',notes:o.notes})}});
+  modal(b.N?`${b.desc} — parcela ${b.n}/${b.N}`:b.desc,[{k:'desc',label:'Descrição',v:b.desc,req:1},{k:'cat',label:'Categoria',type:'select',opts:CATS.map(c=>[c,c]),v:b.cat},{k:'amount',label:'Valor',type:'number',v:b.amount,req:1,half:1},{k:'due',label:'Vencimento',type:'date',v:b.due,req:1,half:1},{k:'paid',label:'Data do pagamento (vazio = não pago)',type:'date',v:b.paid,half:1},{k:'paidAmount',label:'Valor pago (se diferente)',type:'number',v:b.paidAmount,half:1,blank0:1,ph:'juros, desconto...'},{k:'notes',label:'Observações',type:'textarea',rows:2,v:b.notes}],
+    o=>{Object.assign(b,o)},()=>{if(b.subId){const s=find(S.fin.subs,b.subId);if(s)(s.skip=s.skip||[]).push(b.due.slice(0,7))}
+      if(b.group&&confirm('Excluir também as outras parcelas NÃO pagas desta compra?'))S.fin.bills=S.fin.bills.filter(x=>x===b?false:!(x.group===b.group&&!x.paid));else del(S.fin.bills,b)})}
+function subModal(s){const novo=!s;s=s||{name:'',cat:'Assinaturas',amount:'',cycle:'mensal',start:T(),active:true,notes:''};
+  modal(novo?'Nova assinatura / conta fixa':s.name,[{k:'name',label:'Nome',v:s.name,req:1,ph:'Ex: Netflix, Internet, Aluguel, Academia'},{k:'cat',label:'Categoria',type:'select',opts:CATS.map(c=>[c,c]),v:s.cat},{k:'amount',label:'Valor',type:'number',v:s.amount,req:1,half:1},{k:'cycle',label:'Cobrança',type:'select',v:s.cycle,half:1,opts:[['mensal','Mensal'],['anual','Anual']]},{k:'start',label:'Próximo vencimento (define o dia)',type:'date',v:s.start,req:1,half:1},{k:'active',label:'Situação',type:'select',v:s.active?'1':'0',half:1,opts:[['1','Ativa'],['0','Pausada / cancelada']]},{k:'notes',label:'Observações',type:'textarea',rows:2,v:s.notes}],
+  o=>{o.active=o.active==='1';const t=T(),fut=b=>b.subId===s.id&&!b.paid&&b.due>=t.slice(0,7)+'-01';
+    if(novo){S.fin.subs.push({id:uid(),from:t.slice(0,7),skip:[],...o});return}
+    if(!o.active||o.start!==s.start||o.cycle!==s.cycle)S.fin.bills=S.fin.bills.filter(b=>!fut(b));else S.fin.bills.filter(fut).forEach(b=>Object.assign(b,{desc:o.name,amount:o.amount,cat:o.cat}));
+    if(o.start!==s.start)s.from=o.start.slice(0,7)<t.slice(0,7)?t.slice(0,7):o.start.slice(0,7);Object.assign(s,o)},
+  novo?null:()=>{const t=T();S.fin.bills=S.fin.bills.filter(b=>!(b.subId===s.id&&!b.paid&&b.due>=t.slice(0,7)+'-01'));del(S.fin.subs,s)})}
+
 // ---------- REVISÃO SEMANAL E RELATÓRIO MENSAL ----------
 function report(a,b){const t=T(),inR=d=>d&&d>=a&&d<=b,end=b<t?b:t,nd=Math.max(1,diff(end,a)+1),cs=S.study.concurso.sessions.filter(s=>inR(s.date)),csq=sum(cs,'q'),csc=sum(cs,'c'),ll=S.learn.log.filter(x=>inR(x.date));
   const fo=S.focus.log.filter(x=>inR(x.date)),posts=k=>S.posts[k].filter(p=>p.status==='postado'&&inR(postDay(p))),sl=S.health.sleep.filter(s=>inR(s.date)),md=Object.keys(S.health.meals).filter(d=>inR(d)&&S.health.meals[d].length);
@@ -691,11 +772,13 @@ function report(a,b){const t=T(),inR=d=>d&&d>=a&&d<=b,end=b<t?b:t,nd=Math.max(1,
     [tr,'dias de treino'],[ag?[...Array(nd)].map((_,i)=>addD(end,-i)).filter(d=>hDone(ag,d)).length:'—','dias com meta de água'],[sl.length?`<span class="${slCls(slA)}">${hhmm(slA)}</span>`:'—','sono médio'],
     [sl.filter(s=>sleepH(s)>=7).length+'/'+sl.length,'noites boas'],[md.length,'dias com dieta registrada'],[W.length>1?sgn(W[W.length-1].w-W[0].w,1,' kg'):'—','variação de peso'],
     [posts('insta').length,'posts Instagram'],[posts('dark').length,'vídeos canal dark'],[S.notes.filter(n=>inR(n.date)).length,'insights'],
-    [S.cleanLog.filter(x=>inR(x.date)).length,'limpezas'],[S.trips.filter(x=>x.status==='feito'&&inR(x.date)).length,'passeios'],[money(sum(fuel,'total')+sum(mt,'cost')),'gasto com carro']],
+    [S.cleanLog.filter(x=>inR(x.date)).length,'limpezas'],[S.trips.filter(x=>x.status==='feito'&&inR(x.date)).length,'passeios'],[money(sum(fuel,'total')+sum(mt,'cost')),'gasto com carro'],
+    [money(sum(S.fin.bills.filter(x=>inR(x.paid)),billPaidVal)),'contas pagas'],[money(sum(S.fin.snacks.filter(x=>inR(x.date)),'amount')),'gastos do dia'],[S.fin.bills.filter(x=>!x.paid&&inR(x.due)&&x.due<t).length,'contas atrasadas']],
   lists:[['✅ Tarefas concluídas',tasks.map(x=>x.text)],['🎯 Etapas de metas',steps],['📸🎬 Posts publicados',[...posts('insta').map(p=>'📸 '+p.title),...posts('dark').map(p=>'🎬 '+p.title)]],
     ['📖 Materiais concluídos',S.learn.mats.filter(m=>m.done&&inR(m.doneDate)).map(m=>m.name)],['📝 Simulados',S.study.concurso.sims.filter(s=>inR(s.date)).map(s=>`${s.name||'Simulado'} — ${s.total?pct(s.correct/s.total):''}`)],
     ['🏋️ Treinos registrados',S.health.workouts.filter(w=>inR(w.date)).map(w=>`${fmt(w.date)} ${w.name}${w.min?' · '+hm(w.min):''}${w.km?' · '+num1(w.km)+' km':''}`)],
-    ['🌳 Passeios',S.trips.filter(x=>x.status==='feito'&&inR(x.date)).map(x=>x.place)],['🔧 Carro',mt.map(m=>`${m.item} — ${money(m.cost)}`)]]}}
+    ['🌳 Passeios',S.trips.filter(x=>x.status==='feito'&&inR(x.date)).map(x=>x.place)],['🔧 Carro',mt.map(m=>`${m.item} — ${money(m.cost)}`)],
+    ['💰 Contas pagas',S.fin.bills.filter(x=>inR(x.paid)).sort((x,y)=>x.paid.localeCompare(y.paid)).map(x=>`${fmt(x.paid)} ${x.desc}${x.N?` (${x.n}/${x.N})`:''} — ${money(billPaidVal(x))}${x.paid>x.due?' ⚠️ atrasada':''}`)]]}}
 V.rel=()=>{const t=T();let a,b,title;
   if(RT==='sem'){a=addD(wkStart(t),7*ROFF);b=addD(a,6);title=`Semana de ${fmt(a)} a ${fmt(b)}`}
   else{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+ROFF);a=ds(d);b=ds(new Date(d.getFullYear(),d.getMonth()+1,0));title=`${MESES[d.getMonth()]} ${d.getFullYear()}`}
@@ -903,6 +986,16 @@ const A={
   // carro
   fuelNew:()=>fuelModal(),fuelEdit:e=>fuelModal(find(S.car.fuel,e.dataset.id)),
   maintNew:()=>maintModal(),maintEdit:e=>maintModal(find(S.car.maint,e.dataset.id)),
+  // contas e despesas
+  ftab:e=>{FTAB=e.dataset.t;render();window.scrollTo(0,0)},
+  fNav:e=>{FMON=mAdd(FMON||T().slice(0,7),+e.dataset.n);render()},
+  billNew:()=>billModal(),billEdit:e=>billModal(find(S.fin.bills,e.dataset.id)),
+  billPay:e=>{const b=find(S.fin.bills,e.dataset.id);b.paid=T();commit()},
+  subNew:()=>subModal(),subEdit:e=>subModal(find(S.fin.subs,e.dataset.id)),
+  snackEdit:e=>{const x=find(S.fin.snacks,e.dataset.id);modal('Gasto',[{k:'amount',label:'Valor (R$)',type:'number',v:x.amount,req:1,half:1},{k:'date',label:'Data',type:'date',v:x.date,half:1},{k:'cat',label:'Tipo',type:'select',v:x.cat,opts:SNK.map(c=>[c,c])},{k:'desc',label:'Descrição (opcional)',v:x.desc,ph:'Ex: coxinha e suco'}],o=>{if(!o.amount)return false;o.date=o.date||T();Object.assign(x,o)},()=>del(S.fin.snacks,x))},
+  snackLim:()=>modal('Limite diário de gastos pequenos',[{k:'v',label:'Limite por dia (R$) — 0 para não usar',type:'number',v:S.fin.snackLimit}],o=>{S.fin.snackLimit=o.v}),
+  incEdit:e=>{const m=e.dataset.m;modal(`Renda de ${mName(m)}`,[{k:'v',label:'Renda do mês (R$)',type:'number',v:S.fin.income[m]||'',blank0:1}],o=>{if(o.v)S.fin.income[m]=o.v;else delete S.fin.income[m]})},
+  carFin:e=>{const m=e.dataset.m;modal(`Carro — ${mName(m)}`,[{k:'v',label:`Total do carro no mês (R$). Deixe vazio para usar o automático (${money(carMonth(m))})`,type:'number',v:S.fin.carManual[m],blank0:1}],o=>{if(o.v)S.fin.carManual[m]=o.v;else delete S.fin.carManual[m]})},
   // relatórios
   rtab:e=>{RT=e.dataset.t;ROFF=0;render()},
   rNav:e=>{ROFF=Math.min(0,ROFF+Number(e.dataset.n));render()},
@@ -922,6 +1015,7 @@ const F={
   post:(f,d)=>S.posts[f.dataset.k].push({id:uid(),title:d.t,date:f.dataset.d,status:'ideia',notes:''}),
   note:(f,d)=>S.notes.push({id:uid(),ts:Date.now(),date:T(),text:d.t}),
   clean:(f,d)=>S.clean.push({id:uid(),text:d.t,freq:Number(d.f)||7,last:''}),
+  snack:(f,d)=>{const v=pnum(d.t);if(v>0)S.fin.snacks.push({id:uid(),date:T(),cat:d.c,amount:v,desc:''})},
   trip:(f,d)=>S.trips.push({id:uid(),place:d.t,status:'quero',date:'',note:''}),
 };
 
