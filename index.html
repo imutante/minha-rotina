@@ -226,7 +226,7 @@ function normalize(){
     if(o&&((o.subjects||[]).length||(o.sessions||[]).length)){
       o.subjects.forEach(s=>S.learn.mats.push({id:s.id,name:s.name,kind:'Outro',unit:'tópicos',total:s.topics.length,cur:s.topics.filter(t=>t.done).length,done:false,doneDate:'',notes:''}));
       o.sessions.forEach(x=>S.learn.log.push({id:x.id,ts:0,date:x.date,mat:x.sub,pos:0,delta:0,where:'',min:x.min||0,note:x.notes||''}))}}
-  S.health=Object.assign({profile:{sex:'M',age:'',height:'',activity:1.375,goal:'cut'},targets:null,meals:{},myFoods:[],body:[],bio:[],sleep:[],workouts:[]},S.health||{});
+  S.health=Object.assign({profile:{sex:'M',age:'',height:'',activity:1.375,goal:'cut'},targets:null,plan:null,meals:{},myFoods:[],body:[],bio:[],sleep:[],workouts:[]},S.health||{});
   S.focus=Object.assign({cfg:{focus:25,brk:5,long:15,every:4},state:null,log:[],label:'Concurso'},S.focus||{});
   S.channel=Object.assign({insta:{weekGoal:3,snaps:[]},dark:{weekGoal:2,snaps:[]}},S.channel||{});
   S.reviews=S.reviews||{};S.cleanLog=S.cleanLog||[];S.xpBank=S.xpBank||0;
@@ -413,7 +413,7 @@ function xpCard(){const x=xpCalc(),L=lvlOf(x),a=xpFor(L),b=xpFor(L+1),u=BADGES.f
 V.home=()=>`${xpCard()}<div class="grid">${SECS.filter(s=>!s.hidden).map(s=>{const[txt,al]=SUM[s.k]();
   return s.wide?`<button class="tile wide ${al?'alert':''}" data-a="go" data-k="${s.k}"><span class="ic">${s.ic}</span><div><b>${s.name}</b><small>${esc(txt)}</small></div><span class="chev">›</span></button>`
   :`<button class="tile ${al?'alert':''}" data-a="go" data-k="${s.k}"><span class="ic">${s.ic}</span><b>${s.name}</b><small>${esc(txt)}</small></button>`}).join('')}</div>
-<div class="tools"><button data-a="exp">⬇ Exportar backup</button><label>⬆ Importar backup<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
+<div class="tools"><button data-a="exp">⬇ Exportar backup</button><label>⬆ Importar backup<input type="file" id="imp" accept=".json,application/json" hidden></label><label>➕ Adicionar dados<input type="file" id="impAdd" accept=".json,application/json" hidden></label></div>
 <p class="hint">Seus dados ficam só neste aparelho. Exporte um backup de vez em quando.</p>`;
 
 V.conq=()=>{const x=xpCalc(),B=BADGES.map(b=>[...b,b[3]()]);
@@ -435,6 +435,7 @@ V.dash=()=>{const t=T(),L=todayList(),m=t.slice(0,7),last14=[...Array(14)].map((
     ['📋 Edital do concurso estudado',tps.length?tps.filter(x=>x.done).length/tps.length:null,'concurso'],
     ['📖 Materiais de estudo (média)',on.length?on.reduce((a,x)=>a+matPct(x),0)/on.length:null,'ia'],
     ...[['insta','📸 Instagram'],['dark','🎬 Canal dark']].map(([k,n])=>{const g=S.channel[k].weekGoal,w=weekPosted(k,wkStart(t));return[`${n} — meta da semana (${w}/${g})`,g?w/g:null,k]}),
+    (()=>{const I=planInfo();return['🎯 Plano de emagrecimento',I?Math.max(0,I.prog):null,'habits','dieta']})(),
     (()=>{const B=S.fin.bills.filter(b=>b.due.startsWith(m)&&b.due<=t);return['💰 Contas do mês pagas em dia',B.length?B.filter(b=>b.paid&&b.paid<=b.due).length/B.length:null,'fin']})(),
     ['🧹 Casa em dia',S.clean.length?S.clean.filter(c=>nextClean(c)>t).length/S.clean.length:null,'clean']].filter(r=>r[1]!=null);
   const avg=rows.length?rows.reduce((a,r)=>a+Math.min(1,r[1]),0)/rows.length:0,sm=studyMinByDay();
@@ -476,21 +477,37 @@ HV.treinos=()=>{const t=T(),W=S.health.workouts,ws=wkStart(t),wk=W.filter(w=>w.d
   return`<div class="kpis">${kpi(daysWk,'dias de treino na semana')}${kpi(hm(sum(wk,'min')),'tempo na semana')}${kpi(num1(sum(W.filter(w=>w.date.startsWith(m)),'km'))+' km','corrida no mês')}</div>
 <button class="btn wide" data-a="woNew">🏋️ Registrar treino</button>
 ${habCards('treino')}<button class="btn ghost wide" data-a="hNew" data-t="treino">+ Novo treino fixo</button>
-<h4>Histórico de treinos</h4><ul>${sortD(W).reverse().slice(0,30).map(w=>`<li data-a="woEdit" data-id="${w.id}" style="cursor:pointer"><span class="d">${fmt(w.date)}</span><span class="t"><b>${esc(w.name)}</b><br><small>${w.min?hm(w.min):''}${w.km?` · ${num1(w.km)} km${w.min?` · ${num1(w.min/w.km)} min/km`:''}`:''}${w.notes?' · 📝':''}</small></span></li>`).join('')||empty('Registre seus treinos com tempo, distância e observações.')}</ul>
+<h4>Histórico de treinos</h4><ul>${sortD(W).reverse().slice(0,30).map(w=>`<li data-a="woEdit" data-id="${w.id}" style="cursor:pointer"><span class="d">${fmt(w.date)}</span><span class="t"><b>${esc(w.name)}</b><br><small>${[w.min?hm(w.min):'',w.km?`${num1(w.km)} km`:'',w.pace?`${esc(w.pace)}/km`:w.min&&w.km?`${num1(w.min/w.km)} min/km`:'',w.hr?`FC máx ${num(w.hr)}`:'',w.notes?'📝':''].filter(Boolean).join(' · ')}</small></span></li>`).join('')||empty('Registre seus treinos com tempo, distância e observações.')}</ul>
 <p class="hint">Registrar um treino já marca o treino do dia como feito.</p>`};
-function macroRow(l,v,g,u,prot){const r=g?v/g:0,c=!g?'':prot?(r>=.9?'good':r>=.7?'mid':'bad'):kcalCls(r);
+function macroRow(l,v,g,u,prot){const r=g?v/g:0,c=!g||!v?'':prot?(r>=.9?'good':r>=.7?'mid':'bad'):kcalCls(r);
   return`<div class="gl"><span>${l}</span><b class="${c}">${num(v)} / ${num(g)} ${u}</b></div>${bar(r,c==='good'?'':c)}`}
+function planInfo(){const P=S.health.plan;if(!P)return null;const t=T(),W=weights().filter(x=>x.date>=addD(P.start,-7)),days=Math.max(1,diff(P.end,P.start)),el=Math.min(days,Math.max(0,diff(t,P.start)));
+  const cw=W.length?W[W.length-1].w:P.w0,exp=P.w0+(P.wGoal-P.w0)*el/days,need=P.w0-P.wGoal,lost=P.w0-cw,weekly=need/(days/7),wk=Math.min(Math.ceil(days/7),Math.floor(el/7)+1);
+  return{P,cw,exp,need,lost,prog:need?lost/need:0,left:diff(P.end,t),weekly,gap:cw-exp,days,wkTarget:Math.max(P.wGoal,P.w0-weekly*wk),wk}}
+function planChart(I){const{P}=I,W=weights().filter(x=>x.date>=addD(P.start,-7)&&x.date<=P.end),X=d=>14+272*Math.min(1,Math.max(0,diff(d,P.start)/I.days)),vals=[P.w0,P.wGoal,...W.map(x=>x.w)],mn=Math.min(...vals)-.5,mx=Math.max(...vals)+.5,Y=v=>108-(v-mn)/(mx-mn)*90;
+  return`<svg viewBox="0 0 300 122" width="100%" style="margin-top:8px"><line x1="${X(P.start)}" y1="${Y(P.w0)}" x2="${X(P.end)}" y2="${Y(P.wGoal)}" stroke="#8a90a0" stroke-dasharray="5 4" stroke-width="1.5"/><line x1="${X(T())}" x2="${X(T())}" y1="8" y2="114" stroke="#3a4050"/>
+${W.length>1?`<polyline fill="none" stroke="#6ee7b7" stroke-width="2.5" stroke-linejoin="round" points="${W.map(x=>X(x.date)+','+Y(x.w)).join(' ')}"/>`:''}${W.map(x=>`<circle cx="${X(x.date)}" cy="${Y(x.w)}" r="3.5" fill="#6ee7b7"/>`).join('')}
+<text x="${X(P.start)}" y="${Y(P.w0)-7}" fill="#e8eaf0" font-size="10">${num1(P.w0)}</text><text x="${X(P.end)}" y="${Y(P.wGoal)+14}" fill="#e8eaf0" font-size="10" text-anchor="end">meta ${num1(P.wGoal)}</text>${W.length&&W[W.length-1].date>P.start?`<text x="${X(W[W.length-1].date)}" y="${Y(W[W.length-1].w)-8}" fill="#6ee7b7" font-size="10" text-anchor="middle">${num1(W[W.length-1].w)}</text>`:''}</svg>
+<div class="legend" style="margin:4px 0 0"><span><i style="background:#8a90a0"></i>planejado</span><span><i style="background:var(--acc)"></i>seu peso</span><span><i style="background:#3a4050"></i>hoje</span></div>`}
+function planBlock(){const I=planInfo();if(!I)return`<button class="btn ghost wide" data-a="planEdit">🎯 Criar plano de emagrecimento</button>`;const{P}=I,gc=I.gap<=.3?'good':I.gap<=1?'mid':'bad',B=sortD(S.health.bio).filter(b=>b.date>=addD(P.start,-7)),lb=B[B.length-1];
+  return`<div class="card" style="border-color:#2f5f4d"><div class="row"><b class="t">🎯 Plano: ${num1(P.w0)} → ${num1(P.wGoal)} kg até ${fmtY(P.end)}</b><button class="btn ghost sm" data-a="planEdit">⚙</button></div>
+<div class="gl"><span>Perdido até agora</span><b class="${I.lost>0?'good':''}">${num1(Math.max(0,I.lost))} de ${num1(I.need)} kg</b></div>${bar(I.prog)}
+<div class="kpis">${kpi(num1(I.cw)+' kg','peso atual')}${kpi(num1(I.exp)+' kg','esperado hoje')}${kpi(`<span class="${gc}">${I.gap<-.2?'−'+num1(-I.gap)+' kg ✓':I.gap<=.3?'✓ em dia':'+'+num1(I.gap)+' kg'}</span>`,'vs. plano')}</div>
+<div class="stat">${I.left>=0?`Semana ${I.wk}: chegar a <b style="color:var(--txt)">${num1(I.wkTarget)} kg</b> · ritmo −${num1(I.weekly,2)} kg/semana · faltam ${I.left} dias`:'Plano encerrado — veja o resultado e crie o próximo.'}</div>
+${P.fatGoal||P.visceralGoal?`<div class="stat" style="margin-top:4px">${P.fatGoal?`Gordura: ${num1(P.fat0)}% → meta ${num1(P.fatGoal)}%${lb&&lb.fatPct&&lb.date>P.start?` (agora ${num1(lb.fatPct)}%)`:''}`:''}${P.visceralGoal?` · visceral ≤ ${P.visceralGoal}${lb&&lb.visceral?` (agora ${lb.visceral})`:''}`:''}${P.leanMin?` · manter massa magra ≥ ${num1(P.leanMin)} kg`:''}</div>`:''}
+${planChart(I)}${P.notes?`<div class="memo">${esc(P.notes)}</div>`:''}</div>`}
+function planModal(){const P=S.health.plan,w=curWeight(),b=lastBio();const p=P||{start:T(),end:addD(T(),61),w0:w||'',wGoal:w?Math.round(w*.94*2)/2:'',fat0:b?b.fatPct:'',fatGoal:b&&b.fatPct?Math.round((b.fatPct-4)*2)/2:'',visceralGoal:b&&b.visceral>9?9:'',leanMin:b?Math.floor(lk(b)):'',notes:''};
+  modal(P?'Plano de emagrecimento':'Novo plano de emagrecimento',[{k:'start',label:'Início',type:'date',v:p.start,half:1,req:1},{k:'end',label:'Fim',type:'date',v:p.end,half:1,req:1},{k:'w0',label:'Peso inicial (kg)',type:'number',v:p.w0,half:1,req:1},{k:'wGoal',label:'Peso meta (kg)',type:'number',v:p.wGoal,half:1,req:1},
+    {k:'fat0',label:'% gordura inicial',type:'number',v:p.fat0,half:1,blank0:1},{k:'fatGoal',label:'% gordura meta',type:'number',v:p.fatGoal,half:1,blank0:1},{k:'visceralGoal',label:'Gordura visceral meta (≤)',type:'number',v:p.visceralGoal,half:1,blank0:1},{k:'leanMin',label:'Manter massa magra ≥ (kg)',type:'number',v:p.leanMin,half:1,blank0:1},{k:'notes',label:'Observações / estratégia',type:'textarea',rows:3,v:p.notes}],
+  o=>{if(o.end<=o.start){alert('A data final precisa ser depois do início.');return false}S.health.plan=o},P?()=>{S.health.plan=null}:null)}
 HV.dieta=()=>{const t=T(),d=DSEL||t,tg=targets(),E=S.health.meals[d]||[],tot=dayTot(E),last7=[...Array(7)].map((_,i)=>addD(t,i-6)),p=S.health.profile,ct=calcTargets(),kv=last7.map(x=>dayTot(S.health.meals[x]||[]).k);
-  return`<div class="calhead"><button data-a="dDay" data-n="-1">‹</button><b>${d===t?'Hoje':fmtLong(d)}</b><button data-a="dDay" data-n="1" ${d>=t?'disabled':''}>›</button></div>
-<div class="card">${macroRow('Calorias',tot.k,tg.kcal,'kcal')}${macroRow('Proteína',tot.p,tg.p,'g',1)}${macroRow('Carboidrato',tot.c,tg.c,'g')}${macroRow('Gordura',tot.f,tg.f,'g')}
+  return`${planBlock()}<div class="calhead"><button data-a="dDay" data-n="-1">‹</button><b>${d===t?'Hoje':fmtLong(d)}</b><button data-a="dDay" data-n="1" ${d>=t?'disabled':''}>›</button></div>
+${tg.none?'<div class="card alertc" data-a="dietCfg">⚠️ Toque aqui e preencha idade, altura e atividade para calcular suas metas.</div>':''}<div class="card"><div class="row"><b class="t">Meta do dia</b><button class="btn ghost sm" data-a="dietCfg">⚙ Metas</button></div>${macroRow('Calorias',tot.k,tg.kcal,'kcal')}${macroRow('Proteína',tot.p,tg.p,'g',1)}${macroRow('Carboidrato',tot.c,tg.c,'g')}${macroRow('Gordura',tot.f,tg.f,'g')}
 <div class="stat" style="margin-top:8px">${tot.k<=tg.kcal?`Faltam ${num(tg.kcal-tot.k)} kcal`:`Passou ${num(tot.k-tg.kcal)} kcal`} · ${tot.p<tg.p?`faltam ${num(tg.p-tot.p)} g de proteína`:'proteína batida ✓'}</div></div>
 <button class="btn wide" data-a="foodAdd">+ Adicionar alimento</button>
 ${MEALS.map(m=>{const L=E.filter(e=>e.meal===m);return L.length?`<h4>${m} · ${num(dayTot(L).k)} kcal</h4><ul>${L.map(e=>`<li><span class="t" data-a="foodEdit" data-id="${e.id}">${esc(e.name)}<br><small>${num1(e.qty,e.qty%1?1:0)}× ${esc(e.por)} · P ${num(e.p*e.qty)}g</small></span><b>${num(e.k*e.qty)}</b><button class="x" data-a="foodDel" data-id="${e.id}">×</button></li>`).join('')}</ul>`:''}).join('')||empty('Nada registrado neste dia.')}
-<h4>Calorias — últimos 7 dias</h4>${barChart(kv,last7.map(x=>DN[wd(x)]),v=>v?num(v):'',kv.map(v=>v?COL[kcalCls(v/tg.kcal)]:'var(--line)'))}
-<div class="legend"><span><i style="background:var(--acc)"></i>Na meta</span><span><i style="background:var(--amber)"></i>Perto (±10–15%)</span><span><i style="background:var(--warn)"></i>Longe da meta</span></div>
-<div class="card"><div class="row"><b class="t">Suas metas diárias</b><button class="btn ghost sm" data-a="dietCfg">⚙ Ajustar</button></div>
-<div class="stat" style="margin-top:6px">${S.health.targets?'Metas definidas manualmente.':ct?`Taxa basal ${num(ct.bmr)} kcal ${ct.fromBio?'(da bioimpedância)':'(fórmula Mifflin-St Jeor)'} · gasto diário ~${num(ct.get)} kcal · objetivo: ${GOALS[p.goal][0]} → ${num(ct.kcal)} kcal, proteína ${ct.p} g (${num1(ct.p/curWeight())} g/kg), gordura ${ct.f} g, carboidrato ${ct.c} g.`:'⚠️ Preencha sexo, idade e altura em "Ajustar" e registre seu peso na aba Corpo para calcular suas metas. Por enquanto usando 2.000 kcal.'}</div></div>
-<p class="hint">Valores médios (tabela TACO e rótulos) — variam com marca e preparo. Cadastre seus alimentos para ficar mais preciso.</p>`};
+${kv.filter(Boolean).length>1?`<h4>Calorias — últimos 7 dias</h4>${barChart(kv,last7.map(x=>DN[wd(x)]),v=>v?num(v):'',kv.map(v=>v?COL[kcalCls(v/tg.kcal)]:'var(--line)'))}`:''}
+<div class="hint" style="text-align:left;margin-top:12px">${S.health.targets?'Metas definidas manualmente.':ct?`Taxa basal ${num(ct.bmr)} kcal ${ct.fromBio?'(da bioimpedância)':'(fórmula Mifflin-St Jeor)'} · gasto diário ~${num(ct.get)} kcal · objetivo: ${GOALS[p.goal][0]} → ${num(ct.kcal)} kcal, proteína ${ct.p} g (${num1(ct.p/curWeight())} g/kg), gordura ${ct.f} g, carboidrato ${ct.c} g.`:'⚠️ Preencha sexo, idade e altura em "Ajustar" e registre seu peso na aba Corpo para calcular suas metas. Por enquanto usando 2.000 kcal.'}</div>`};
 const MEAS=[['waist','Cintura'],['abd','Abdômen'],['hip','Quadril'],['chest','Peito'],['arm','Braço'],['thigh','Coxa'],['calf','Panturrilha']];
 HV.corpo=()=>{const B=sortD(S.health.bio),W=weights(),p=S.health.profile,w=curWeight(),M=sortD(S.health.body.filter(b=>MEAS.some(([k])=>b[k])));
   let real='';
@@ -507,7 +524,7 @@ ${W.length>1?`<h4>Peso (kg)</h4>${lineChart(W.slice(-12).map(x=>x.w),v=>num1(v))
 ${B.length>1?`<h4>Gordura (kg)</h4>${lineChart(B.slice(-12).map(fk),v=>num1(v),null,'#f87171')}<h4>Massa magra (kg)</h4>${lineChart(B.slice(-12).map(lk),v=>num1(v))}${B.every(b=>b.fatPct)?`<h4>% de gordura</h4>${lineChart(B.slice(-12).map(b=>b.fatPct),v=>num1(v)+'%',null,'#fbbf24')}`:''}`:''}
 ${M.length?`<h4>Medidas (cm)</h4><div class="card"><div class="tr c4 th"><span>Medida</span><span>${fmtY(M[0].date)}</span><span>${fmtY(M[M.length-1].date)}</span><span>Diferença</span></div>${MEAS.map(([k,l])=>{const f=M.find(b=>b[k]),z=[...M].reverse().find(b=>b[k]);if(!f)return'';const dv=z[k]-f[k],good=['waist','abd','hip'].includes(k)?dv<=0:dv>=0;
   return`<div class="tr c4"><span>${l}</span><span>${num1(f[k])}</span><span>${num1(z[k])}</span><span class="${dv?good?'good':'bad':''}">${sgn(dv,1)}</span></div>`}).join('')}</div>`:''}
-${B.length?`<h4>Bioimpedâncias</h4><ul>${[...B].reverse().map(b=>`<li data-a="bioEdit" data-id="${b.id}" style="cursor:pointer"><span class="d">${fmtY(b.date)}</span><span class="t">${num1(b.weight)} kg${b.fatPct?` · ${num1(b.fatPct)}% gordura`:''}<br><small>gordura ${num1(fk(b))} kg · massa magra ${num1(lk(b))} kg${b.bmr?` · TMB ${num(b.bmr)}`:''}</small></span></li>`).join('')}</ul>`:''}
+${B.length?`<h4>Bioimpedâncias</h4><ul>${[...B].reverse().map(b=>`<li data-a="bioEdit" data-id="${b.id}" style="cursor:pointer"><span class="d">${fmtY(b.date)}</span><span class="t">${num1(b.weight)} kg${b.fatPct?` · ${num1(b.fatPct)}% gordura`:''}<br><small>gordura ${num1(fk(b))} kg · massa magra ${num1(lk(b))} kg${b.musclePct?` · músculo ${num1(b.musclePct)}%`:''}${b.visceral?` · visceral ${num(b.visceral)}`:''}${b.bmr?` · TMB ${num(b.bmr)}`:''}</small></span></li>`).join('')}</ul>`:''}
 ${S.health.body.length?`<h4>Pesagens e medidas</h4><ul>${sortD(S.health.body).reverse().map(b=>`<li data-a="bodyEdit" data-id="${b.id}" style="cursor:pointer"><span class="d">${fmtY(b.date)}</span><span class="t">${b.weight?num1(b.weight)+' kg':''}<br><small>${MEAS.filter(([k])=>b[k]).map(([k,l])=>`${l} ${num1(b[k])}`).join(' · ')}</small></span></li>`).join('')}</ul>`:''}
 ${!W.length&&!B.length?empty('Registre seu peso, medidas e a bioimpedância para acompanhar a evolução.'):''}
 <p class="hint">Dica: faça a bioimpedância sempre nas mesmas condições (mesmo horário, em jejum, sem treinar antes e bem hidratado) para comparar de forma justa.</p>`};
@@ -817,7 +834,7 @@ function habModal(h,kind){const novo=!h;h=h||{name:'',group:kind==='treino'?'Tre
   o=>{o.target=Math.max(1,Math.round(o.target)||1);if(!o.days.length)o.days=ALL;o.group=o.group||'Outros';if(novo)S.habits.list.push({id:uid(),...o});else Object.assign(h,o)},novo?null:()=>del(S.habits.list,h))}
 function logSet(id,d,v){(S.habits.log[d]=S.habits.log[d]||{})[id]=v}
 function woModal(w){const novo=!w,TR=S.habits.list.filter(h=>h.kind==='treino');w=w||{date:T(),hid:TR[0]?TR[0].id:'',name:'',min:'',km:'',notes:''};
-  modal(novo?'🏋️ Registrar treino':'Editar treino',[{k:'date',label:'Data',type:'date',v:w.date,half:1},{k:'hid',label:'Treino',type:'select',v:w.hid,opts:[...TR.map(h=>[h.id,h.name]),['','Outro']],half:1},{k:'name',label:'Nome (se "Outro") / detalhe',v:w.hid?'':w.name,ph:'Ex: Treino A — peito e tríceps'},{k:'min',label:'Duração (min)',type:'number',v:w.min,half:1},{k:'km',label:'Distância (km)',type:'number',v:w.km,half:1,blank0:1},{k:'notes',label:'Observações (cargas, como se sentiu...)',type:'textarea',rows:3,v:w.notes}],
+  modal(novo?'🏋️ Registrar treino':'Editar treino',[{k:'date',label:'Data',type:'date',v:w.date,half:1},{k:'hid',label:'Treino',type:'select',v:w.hid,opts:[...TR.map(h=>[h.id,h.name]),['','Outro']],half:1},{k:'name',label:'Nome (se "Outro") / detalhe',v:w.hid?'':w.name,ph:'Ex: Treino A — peito e tríceps'},{k:'min',label:'Duração (min)',type:'number',v:w.min,half:1},{k:'km',label:'Distância (km)',type:'number',v:w.km,half:1,blank0:1},{k:'pace',label:'Ritmo (min/km)',v:w.pace,half:1,ph:'Ex: 4:30'},{k:'hr',label:'FC máxima (bpm)',type:'number',v:w.hr,half:1,blank0:1},{k:'notes',label:'Observações (cargas, como se sentiu...)',type:'textarea',rows:3,v:w.notes}],
   o=>{const h=find(S.habits.list,o.hid);o.name=h?(o.name?`${h.name} — ${o.name}`:h.name):(o.name||'Treino');o.date=o.date||T();if(novo)S.health.workouts.push({id:uid(),...o});else Object.assign(w,o);if(h)logSet(h.id,o.date,h.type==='count'?h.target:true)},novo?null:()=>del(S.health.workouts,w))}
 function markTopicStudied(st,topicId,date){const[,tp]=topicOf(st,topicId);if(tp&&!tp.done){tp.done=true;tp.doneDate=date;tp.rev={}}}
 function sesModal(k,x,after){const st=S.study[k];if(!st.subjects.length){alert('Cadastre uma matéria primeiro (aba Edital).');return}
@@ -861,7 +878,7 @@ function bodyModal(b){const novo=!b;b=b||{date:T(),weight:curWeight()||''};
   o=>{if(!o.weight&&!MEAS.some(([k])=>o[k])){alert('Preencha o peso ou alguma medida.');return false}o.date=o.date||T();if(novo)S.health.body.push({id:uid(),...o});else Object.assign(b,o)},novo?null:()=>del(S.health.body,b))}
 function bioModal(b){const novo=!b;b=b||{date:T()};
   modal(novo?'🧪 Bioimpedância':'Editar bioimpedância',[{k:'date',label:'Data do exame',type:'date',v:b.date},{k:'weight',label:'Peso (kg)',type:'number',v:b.weight,req:1,half:1},{k:'fatPct',label:'% de gordura',type:'number',v:b.fatPct,half:1,blank0:1},{k:'fatKg',label:'Massa de gordura (kg)',type:'number',v:b.fatKg,half:1,blank0:1,ph:'calcula sozinho'},{k:'lean',label:'Massa magra / livre de gordura (kg)',type:'number',v:b.lean,half:1,blank0:1,ph:'calcula sozinho'},
-    {k:'muscle',label:'Massa muscular esquelética (kg)',type:'number',v:b.muscle,half:1,blank0:1},{k:'water',label:'Água corporal (%)',type:'number',v:b.water,half:1,blank0:1},{k:'visceral',label:'Gordura visceral (nível)',type:'number',v:b.visceral,half:1,blank0:1},{k:'bmr',label:'Taxa metabólica basal (kcal)',type:'number',v:b.bmr,half:1,blank0:1},{k:'metAge',label:'Idade metabólica',type:'number',v:b.metAge,half:1,blank0:1},{k:'notes',label:'Observações',type:'textarea',rows:2,v:b.notes}],
+    {k:'musclePct',label:'Músculo esquelético (%)',type:'number',v:b.musclePct,half:1,blank0:1},{k:'muscle',label:'Músculo esquelético (kg)',type:'number',v:b.muscle,half:1,blank0:1},{k:'water',label:'Água corporal (%)',type:'number',v:b.water,half:1,blank0:1},{k:'visceral',label:'Gordura visceral (nível)',type:'number',v:b.visceral,half:1,blank0:1},{k:'bmr',label:'Taxa metabólica basal (kcal)',type:'number',v:b.bmr,half:1,blank0:1},{k:'metAge',label:'Idade corporal / metabólica',type:'number',v:b.metAge,half:1,blank0:1},{k:'notes',label:'Observações',type:'textarea',rows:2,v:b.notes}],
   o=>{if(!o.fatPct&&!o.fatKg){alert('Informe o % de gordura ou a massa de gordura em kg.');return false}o.date=o.date||T();if(novo)S.health.bio.push({id:uid(),...o});else Object.assign(b,o)},novo?null:()=>del(S.health.bio,b))}
 function dietCfg(){const p=S.health.profile,tg=S.health.targets||{};
   modal('Dados e metas da dieta',[{k:'sex',label:'Sexo',type:'select',v:p.sex,half:1,opts:[['M','Masculino'],['F','Feminino']]},{k:'age',label:'Idade',type:'number',v:p.age,half:1},{k:'height',label:'Altura (cm)',type:'number',v:p.height,half:1},{k:'activity',label:'Atividade',type:'select',v:p.activity,half:1,opts:ACT},{k:'goal',label:'Objetivo',type:'select',v:p.goal,opts:Object.entries(GOALS).map(([k,v])=>[k,v[0]])},
@@ -924,7 +941,7 @@ const A={
   foodAdd:()=>foodPicker(),
   foodEdit:e=>{const d=DSEL||T(),L=S.health.meals[d],x=find(L,e.dataset.id);modal(x.name,[{k:'qty',label:`Porções (${x.por})`,type:'number',v:x.qty,req:1},{k:'meal',label:'Refeição',type:'select',v:x.meal,opts:MEALS.map(m=>[m,m])}],o=>{if(!o.qty)return false;Object.assign(x,o)},()=>del(L,x))},
   foodDel:e=>{const L=S.health.meals[DSEL||T()];del(L,find(L,e.dataset.id));commit()},
-  dietCfg:()=>dietCfg(),
+  dietCfg:()=>dietCfg(),planEdit:()=>planModal(),
   bodyNew:()=>bodyModal(),bodyEdit:e=>bodyModal(find(S.health.body,e.dataset.id)),
   bioNew:()=>bioModal(),bioEdit:e=>bioModal(find(S.health.bio,e.dataset.id)),
   sleepNew:()=>sleepModal(),sleepEdit:e=>sleepModal(find(S.health.sleep,e.dataset.id)),
@@ -1019,6 +1036,14 @@ const F={
   trip:(f,d)=>S.trips.push({id:uid(),place:d.t,status:'quero',date:'',note:''}),
 };
 
+// ---------- adicionar dados (mescla sem apagar) ----------
+const MERGE=[['bio','bioimpedância'],['body','pesagem'],['workouts','treino'],['sleep','registro de sono']];
+function mergePreview(a){const H=S.health,r=[];for(const[k,n]of MERGE){const c=(a[k]||[]).filter(x=>!H[k].some(y=>y.id===x.id)).length;if(c)r.push(`${c} ${n}${c>1?'s':''}`)}
+  if(a.profile)r.push('seus dados (idade, altura, atividade, objetivo)');if(a.plan)r.push(`plano: ${num1(a.plan.w0)} → ${num1(a.plan.wGoal)} kg até ${fmtY(a.plan.end)}`);if('targets' in a)r.push('metas de calorias calculadas pela bioimpedância');return r}
+function mergeData(a){const H=S.health;for(const[k]of MERGE)(a[k]||[]).forEach(x=>{if(!H[k].some(y=>y.id===x.id))H[k].push(x)});
+  (a.workouts||[]).forEach(w=>{const h=find(S.habits.list,w.hid);if(h)logSet(h.id,w.date,h.type==='count'?h.target:true);else if(w.hid){w.name=w.name||'Treino';w.hid=''}});
+  if(a.profile)Object.assign(H.profile,a.profile);if(a.plan)H.plan=a.plan;if('targets' in a)H.targets=a.targets}
+
 // ---------- render ----------
 const app=document.getElementById('app');
 function render(){
@@ -1038,8 +1063,11 @@ document.addEventListener('input',e=>{if(e.target.id==='nq'){NQ=e.target.value;d
 document.addEventListener('change',e=>{
   if(e.target.id==='tsub'){const st=S.study[e.target.dataset.k];if(st.timer){st.timer.sub=e.target.value;save()}return}
   if(e.target.id==='flabel'){S.focus.label=e.target.value;save();return}
-  if(e.target.id!=='imp')return;const file=e.target.files[0];if(!file)return;const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result);if(!d.habits||!d.tasks)throw 0;if(confirm('Substituir TODOS os dados deste aparelho pelo backup?')){S=Object.assign(defaults(),d);normalize();commit()}}catch(err){alert('Arquivo de backup inválido.')}};
+  if(e.target.id!=='imp'&&e.target.id!=='impAdd')return;const file=e.target.files[0];if(!file)return;const r=new FileReader();
+  r.onload=()=>{try{const d=JSON.parse(r.result);
+    if(d.add){const it=mergePreview(d.add);if(!it.length)return alert('Esses dados já estão no app.');if(confirm(`Adicionar ao app:\n• ${it.join('\n• ')}\n\nNada do que você já tem será apagado.`)){mergeData(d.add);commit();alert('Pronto! Dados adicionados ✓')}return}
+    if(e.target.id==='impAdd')throw 0;
+    if(!d.habits||!d.tasks)throw 0;if(confirm('Substituir TODOS os dados deste aparelho pelo backup?')){S=Object.assign(defaults(),d);normalize();commit()}}catch(err){alert('Arquivo de backup inválido.')}};
   r.readAsText(file);e.target.value=''});
 window.addEventListener('hashchange',()=>{if(!location.hash)navd=false;window.scrollTo(0,0);render()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){focusTick();if(!document.querySelector('.modal'))render()}});

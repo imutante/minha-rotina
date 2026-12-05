@@ -1,5 +1,5 @@
 // Guarda o app no aparelho para funcionar sem internet.
-const CACHE = 'minha-rotina-v6';
+const CACHE = 'minha-rotina-v7';
 const FILES = ['./', './index.html', './foods.js', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
