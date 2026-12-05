@@ -152,7 +152,7 @@ li.goal{flex-direction:column;align-items:stretch}
 <script src="foods.js"></script>
 <script>
 // ---------- utilidades ----------
-const KEY='minha-rotina-v1';
+const KEY='minha-rotina-v1',APPV='8 (05/12)';
 const pad=n=>String(n).padStart(2,'0');
 const ds=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
 const T=()=>ds(new Date());
@@ -413,8 +413,8 @@ function xpCard(){const x=xpCalc(),L=lvlOf(x),a=xpFor(L),b=xpFor(L+1),u=BADGES.f
 V.home=()=>`${xpCard()}<div class="grid">${SECS.filter(s=>!s.hidden).map(s=>{const[txt,al]=SUM[s.k]();
   return s.wide?`<button class="tile wide ${al?'alert':''}" data-a="go" data-k="${s.k}"><span class="ic">${s.ic}</span><div><b>${s.name}</b><small>${esc(txt)}</small></div><span class="chev">›</span></button>`
   :`<button class="tile ${al?'alert':''}" data-a="go" data-k="${s.k}"><span class="ic">${s.ic}</span><b>${s.name}</b><small>${esc(txt)}</small></button>`}).join('')}</div>
-<div class="tools"><button data-a="exp">⬇ Exportar backup</button><label>⬆ Importar backup<input type="file" id="imp" accept=".json,application/json" hidden></label><label>➕ Adicionar dados<input type="file" id="impAdd" accept=".json,application/json" hidden></label></div>
-<p class="hint">Seus dados ficam só neste aparelho. Exporte um backup de vez em quando.</p>`;
+<div class="tools"><button data-a="exp">⬇ Exportar backup</button><label>⬆ Importar backup<input type="file" id="imp" accept=".json,application/json" hidden></label><label>➕ Adicionar dados (arquivo)<input type="file" id="impAdd" hidden></label><button data-a="pasteData">📋 Colar dados</button></div>
+<p class="hint">Seus dados ficam só neste aparelho. Exporte um backup de vez em quando.<br>Versão ${APPV}</p>`;
 
 V.conq=()=>{const x=xpCalc(),B=BADGES.map(b=>[...b,b[3]()]);
   return`${xpCard()}<h4>Conquistas (${B.filter(b=>b[4]).length}/${B.length})</h4><ul>${[...B.filter(b=>b[4]),...B.filter(b=>!b[4])].map(([ic,n,d,,ok])=>`<li class="${ok?'':'locked'}"><span class="bigic">${ic}</span><span class="t"><b>${n}</b><br><small>${d}</small></span>${ok?'<b class="ok">✓</b>':''}</li>`).join('')}</ul>
@@ -942,6 +942,7 @@ const A={
   foodEdit:e=>{const d=DSEL||T(),L=S.health.meals[d],x=find(L,e.dataset.id);modal(x.name,[{k:'qty',label:`Porções (${x.por})`,type:'number',v:x.qty,req:1},{k:'meal',label:'Refeição',type:'select',v:x.meal,opts:MEALS.map(m=>[m,m])}],o=>{if(!o.qty)return false;Object.assign(x,o)},()=>del(L,x))},
   foodDel:e=>{const L=S.health.meals[DSEL||T()];del(L,find(L,e.dataset.id));commit()},
   dietCfg:()=>dietCfg(),planEdit:()=>planModal(),
+  pasteData:()=>modal('📋 Colar dados',[{k:'txt',label:'Cole aqui o texto que começa com { e termina com }',type:'textarea',rows:10,req:1}],o=>{setTimeout(()=>handleImport(o.txt,true),50)}),
   bodyNew:()=>bodyModal(),bodyEdit:e=>bodyModal(find(S.health.body,e.dataset.id)),
   bioNew:()=>bioModal(),bioEdit:e=>bioModal(find(S.health.bio,e.dataset.id)),
   sleepNew:()=>sleepModal(),sleepEdit:e=>sleepModal(find(S.health.sleep,e.dataset.id)),
@@ -1063,12 +1064,15 @@ document.addEventListener('input',e=>{if(e.target.id==='nq'){NQ=e.target.value;d
 document.addEventListener('change',e=>{
   if(e.target.id==='tsub'){const st=S.study[e.target.dataset.k];if(st.timer){st.timer.sub=e.target.value;save()}return}
   if(e.target.id==='flabel'){S.focus.label=e.target.value;save();return}
-  if(e.target.id!=='imp'&&e.target.id!=='impAdd')return;const file=e.target.files[0];if(!file)return;const r=new FileReader();
-  r.onload=()=>{try{const d=JSON.parse(r.result);
-    if(d.add){const it=mergePreview(d.add);if(!it.length)return alert('Esses dados já estão no app.');if(confirm(`Adicionar ao app:\n• ${it.join('\n• ')}\n\nNada do que você já tem será apagado.`)){mergeData(d.add);commit();alert('Pronto! Dados adicionados ✓')}return}
-    if(e.target.id==='impAdd')throw 0;
-    if(!d.habits||!d.tasks)throw 0;if(confirm('Substituir TODOS os dados deste aparelho pelo backup?')){S=Object.assign(defaults(),d);normalize();commit()}}catch(err){alert('Arquivo de backup inválido.')}};
-  r.readAsText(file);e.target.value=''});
+  if(e.target.id!=='imp'&&e.target.id!=='impAdd')return;const file=e.target.files[0],isAdd=e.target.id==='impAdd';e.target.value='';if(!file)return;const r=new FileReader();
+  r.onload=()=>handleImport(String(r.result||''),isAdd);r.onerror=()=>alert('Não consegui ler o arquivo. Tente o botão 📋 Colar dados.');r.readAsText(file,'utf-8')});
+function handleImport(txt,isAdd){let d;
+  try{txt=txt.replace(/^﻿/,'').trim();const a=txt.indexOf('{'),b=txt.lastIndexOf('}');d=JSON.parse(a>=0?txt.slice(a,b+1):txt)}
+  catch(err){alert('Não consegui ler esses dados (o texto parece incompleto ou alterado).\n\nDetalhe: '+err.message);return}
+  if(d.add){const it=mergePreview(d.add);
+    if(confirm(`Adicionar ao app:\n• ${it.join('\n• ')}\n\nNada do que você já tem será apagado.`)){mergeData(d.add);save();HTAB=d.add.plan||d.add.profile?'dieta':HTAB;navd=true;location.hash==='#habits'?render():location.hash='habits';setTimeout(()=>alert('Pronto! Dados adicionados ✓'),300)}return}
+  if(isAdd||!d.habits||!d.tasks){alert('Esse arquivo não é de dados do Minha Rotina.');return}
+  if(confirm('Substituir TODOS os dados deste aparelho pelo backup?')){S=Object.assign(defaults(),d);normalize();commit()}}
 window.addEventListener('hashchange',()=>{if(!location.hash)navd=false;window.scrollTo(0,0);render()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){focusTick();if(!document.querySelector('.modal'))render()}});
 setInterval(()=>{
